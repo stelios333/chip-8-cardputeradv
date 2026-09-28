@@ -8,6 +8,7 @@ lgfx::Bus_SPI _bus_instance;
 public:
   LGFX(void)
   {
+    // Turn on backlight
     lgfx::gpio_hi(GPIO_NUM_38);
     lgfx::pinMode(GPIO_NUM_38, lgfx::v1::pin_mode_t::output);
     {
