@@ -208,7 +208,7 @@ void ToneGenerator::audioTaskLoop() {
                 if (cur_waveform == Waveform::SINE) {
                     sample = static_cast<int16_t>(sin(phase) * 32000.0);
                 } else if (cur_waveform == Waveform::SQUARE) {
-                    sample = static_cast<int16_t>(sin(phase) > 0.0 ? 1 : 0) * 32000;
+                    sample = static_cast<int16_t>(sin(phase) > 0.0 ? 1 : -1) * 32000;
                 }
 
                 buffer[2 * i] = sample;     // left
