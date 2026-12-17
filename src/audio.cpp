@@ -42,7 +42,7 @@ static const char* TAG = "ToneGenerator";
 
 ToneGenerator::ToneGenerator(int FREQ, uint8_t VOL)
     : _freq(FREQ),
-      _volume(VOL),
+      _volume(VOL * 128),
       _playing(false) {}
 
 ToneGenerator::~ToneGenerator() {
@@ -76,8 +76,12 @@ void ToneGenerator::setFrequency(int freq) {
 }
 
 void ToneGenerator::setVolume(uint8_t vol) {
-    _volume = vol;
-    es8311WriteReg(ES8311_DAC_REG32, _volume);
+    _volume = vol*128;
+}
+
+void ToneGenerator::setAmpGain(uint8_t vol) {
+    _amp_volume = vol;
+    es8311WriteReg(ES8311_DAC_REG32, _amp_volume);
 }
 
 void ToneGenerator::play() {
@@ -129,7 +133,7 @@ void ToneGenerator::es8311Init() {
     es8311WriteReg(ES8311_SYSTEM_REG13, 0x10);   // enable output to drive
     
     // Output volume (0x00 mute .. 0xFF max)
-    es8311WriteReg(ES8311_DAC_REG32, _volume);
+    es8311WriteReg(ES8311_DAC_REG32, _amp_volume);
 
     es8311WriteReg(ES8311_DAC_REG37, 0x08);  // bypass DAC equalizer
 
@@ -191,8 +195,8 @@ void ToneGenerator::audioTaskThunk(void* param) {
 
 void ToneGenerator::audioTaskLoop() {
     static int16_t buffer[FRAMES_PER_BUFFER * 2]; // interleaved L/R
-
-    double phase = 0.0;
+    constexpr float TWO_PI_F = 2.0f * M_PI;
+    float phase = 0.0f;
 
     while (true) {
         bool playing = _playing.load();
@@ -201,21 +205,21 @@ void ToneGenerator::audioTaskLoop() {
 
         if (playing && freq > 0) {
             
-            const double phaseInc = 2.0 * M_PI * freq / SAMPLE_RATE;
+            const float phaseInc = TWO_PI_F * freq / SAMPLE_RATE;
             for (size_t i = 0; i < FRAMES_PER_BUFFER; ++i) {
                 int16_t sample;
                 
                 if (cur_waveform == Waveform::SINE) {
-                    sample = static_cast<int16_t>(sin(phase) * 32000.0);
+                    sample = static_cast<int16_t>(sinf(phase) * _volume);
                 } else if (cur_waveform == Waveform::SQUARE) {
-                    sample = static_cast<int16_t>(sin(phase) > 0.0 ? 1 : -1) * 32000;
+                    sample = static_cast<int16_t>(sinf(phase) > 0.0 ? 1 : -1) * _volume;
                 }
 
                 buffer[2 * i] = sample;     // left
                 buffer[2 * i + 1] = sample; // right
                 phase += phaseInc;
-                if (phase >= 2.0 * M_PI) {
-                    phase -= 2.0 * M_PI;
+                if (phase >= TWO_PI_F) {
+                    phase -= TWO_PI_F;
                 }
             }
         } else {

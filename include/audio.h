@@ -23,7 +23,7 @@ class ToneGenerator {
 public:
     // FREQ      -> initial tone frequency in Hz
     // VOL -> volume (0-255)
-    ToneGenerator(int FREQ, uint8_t VOL=0xBF);
+    ToneGenerator(int FREQ, uint8_t VOL=0xFF);
     ~ToneGenerator();
 
     // Sets up I2C, configures the ES8311 registers, and sets up the I2S
@@ -32,6 +32,7 @@ public:
 
     void setFrequency(int freq);
     void setVolume(uint8_t vol);
+    void setAmpGain(uint8_t vol);
     void play();
     void stop();
     void setMute(bool mute);
@@ -47,7 +48,8 @@ private:
     std::atomic<bool> _playing;
     std::atomic<Waveform> _waveform = Waveform::SINE;
 
-    uint8_t _volume;
+    uint8_t _amp_volume = 0xBF;
+    volatile uint16_t _volume;
     bool _began = false;
     // --- I2C config ---
     static constexpr uint8_t ES8311_ADDR = 0x18; // 7-bit address (CE pin low)
@@ -55,7 +57,7 @@ private:
 
  
     // ---- I2S config ----
-    static constexpr i2s_port_t I2S_PORT = I2S_NUM_0;
+    static constexpr int I2S_PORT = I2S_NUM_0;
     static constexpr uint32_t SAMPLE_RATE = 48000;
     static constexpr size_t FRAMES_PER_BUFFER = 256; // stereo frames per write
     i2s_chan_handle_t _txHandle = nullptr;

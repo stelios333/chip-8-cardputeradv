@@ -4,6 +4,9 @@
 #include <Adafruit_TCA8418.h>
 
 // Cardputer keymap copied from https://github.com/bmorcelli/Launcher/blob/main/lib/Keyboard/Keyboard.h
+constexpr int KEYPAD_SDA = 8;
+constexpr int KEYPAD_SCL = 9;
+constexpr int KEYPAD_INT = 11;
 
 #define KEYPAD_ROWS 14
 #define KEYPAD_COLS 4
@@ -44,7 +47,6 @@ typedef struct
  int row, col;
 } KeypadEvent;
 
-KeypadEvent HandleKeypadInput(Adafruit_TCA8418& keypad, volatile bool& TCA8418_event);
 
 const KeyValue_t CARDPUTER_KEYMAP[KEYPAD_COLS][KEYPAD_ROWS] = {
     {{'`', '~'},
@@ -104,6 +106,8 @@ const KeyValue_t CARDPUTER_KEYMAP[KEYPAD_COLS][KEYPAD_ROWS] = {
      {'/', '?'},
      {' ', ' '}                    }
 };
+
+
 const std::unordered_map<char, uint8_t> CHIP8_KEYMAP = {
     {'2', 1},
     {'3', 2},
@@ -122,3 +126,92 @@ const std::unordered_map<char, uint8_t> CHIP8_KEYMAP = {
     {'x', 0xb},
     {'c', 0xf},
 };
+
+class CardputerAdvKeypad {
+    private:
+        Adafruit_TCA8418 keypad;
+        typedef struct
+        {
+            bool state;
+            bool state_changed;
+            uint32_t time_pressed;
+        } keystate_t;
+        std::unordered_map<char, keystate_t> key_state = 
+            {{'`', {0, 0}},
+            {'1', {0, 0}},
+            {'2', {0, 0}},
+            {'3', {0, 0}},
+            {'4', {0, 0}},
+            {'5', {0, 0}},
+            {'6', {0, 0}},
+            {'7', {0, 0}},
+            {'8', {0, 0}},
+            {'9', {0, 0}},
+            {'0', {0, 0}},
+            {'-', {0, 0}},
+            {'=', {0, 0}},
+            {KEY_BACKSPACE, {0, 0}},
+            {KEY_TAB, {0, 0}},
+            {'q', {0, 0}},
+            {'w', {0, 0}},
+            {'e', {0, 0}},
+            {'r', {0, 0}},
+            {'t', {0, 0}},
+            {'y', {0, 0}},
+            {'u', {0, 0}},
+            {'i', {0, 0}},
+            {'o', {0, 0}},
+            {'p', {0, 0}},
+            {'[', {0, 0}},
+            {']', {0, 0}},
+            {'\\', {0, 0}},                  
+            {KEY_FN, {0, 0}},
+            {KEY_LEFT_SHIFT, {0, 0}},
+            {'a', {0, 0}},
+            {'s', {0, 0}},
+            {'d', {0, 0}},
+            {'f', {0, 0}},
+            {'g', {0, 0}},
+            {'h', {0, 0}},
+            {'j', {0, 0}},
+            {'k', {0, 0}},
+            {'l', {0, 0}},
+            {';', {0, 0}},
+            {'\'', {0, 0}},
+            {KEY_ENTER, {0, 0}},       
+            {KEY_LEFT_CTRL, {0, 0}},
+            {KEY_OPT, {0, 0}},
+            {KEY_LEFT_ALT, {0, 0}},
+            {'z', {0, 0}},
+            {'x', {0, 0}},
+            {'c', {0, 0}},
+            {'v', {0, 0}},
+            {'b', {0, 0}},
+            {'n', {0, 0}},
+            {'m', {0, 0}},
+            {',', {0, 0}},
+            {'.', {0, 0}},
+            {'/', {0, 0}},
+            {' ', {0, 0}}
+        };
+        static void IRAM_ATTR gpio_isr_handler(void* arg);
+        volatile bool TCA8418_event;
+    public:
+        CardputerAdvKeypad();
+        ~CardputerAdvKeypad();
+        void updateKeyStatus();
+        bool begin(TwoWire& wire);
+        bool getKey(char key);
+        bool keyChanged(char key);
+        bool keyPressed(char key);
+        bool keyReleased(char key);
+        void resetKeyStateChangedAll();
+        bool anyKey();
+        void waitKeyReleased(char key);
+        void waitAllKeysReleased();
+        KeypadEvent HandleKeypadInput();
+        uint8_t fifoCount();
+        uint8_t intStatus();
+};
+
+extern CardputerAdvKeypad keypad;

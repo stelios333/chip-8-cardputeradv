@@ -6,53 +6,42 @@
 #include "tft_menu.h"
 #include "audio.h"
 #include "settings_menu.h"
-#include "popup_screens.h"
-#include "fonts.h"
+#include "file_picker.h"
 #include <Wire.h>
 #include "lgfx_conf.h"
+#include "UI.h"
 #include <LovyanGFX.hpp>
-
+#include <SD.h>
 //#include <Keypad.h>
 #include <Preferences.h>
 #include <string>
 
+#define SD_SPI_SCK_PIN  40
+#define SD_SPI_MISO_PIN 39
+#define SD_SPI_MOSI_PIN 14
+#define SD_SPI_CS_PIN   12
+
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
-
-const int KEYPAD_SDA = 8;
-const int KEYPAD_SCL = 9;
-const int KEYPAD_INT = 11;
-volatile bool TCA8418_event = false;
-
 
 const uint8_t BUZZER_VOL = 0x9F;
 const int BUZZER_FREQ = 440;
 const int FULLSCREEN_W = 240;
 const int FULLSCREEN_H = 120;
 const int MENU_OPTION_MAX_CHARACTERS = 21;
-const char VERSION_STRING[] = "Version       0.6-adv";
-
-static int selected_game = 0;
-
+const char VERSION_STRING[] = "Version       0.8-adv";
+static bool sd_available = false;
 static const int MAX_SCALE = 4;
 static uint16_t framebuffer[64*MAX_SCALE * 32*MAX_SCALE];
-
-static Adafruit_TCA8418 keypad;
-#ifdef PRECOMPUTED_SCALE_MAP
-static uint8_t mapX[FULLSCREEN_W];
-static uint8_t mapY[FULLSCREEN_H];
-#endif
+#define MAX_ROM_SIZE 3584
+uint8_t sd_rom_buffer[MAX_ROM_SIZE];
 static LGFX tft;
 
 static Preferences prefs;
 static ToneGenerator emulator_audio(BUZZER_FREQ, BUZZER_VOL);
-
-void KeypadIRQ() {
-  TCA8418_event = true;
-}
+CardputerAdvKeypad keypad;
 
 std::string joinOptionAndValue(const MenuOption& option, int value, int new_str_len=MENU_OPTION_MAX_CHARACTERS) {
     std::string tmp(new_str_len, ' ');
-    int old_size = tmp.length();
     tmp.replace(0, option.name_len, option.name);
     if (option.value_map != nullptr) {
         int value_len = strlen(option.value_map->at(value));
@@ -105,49 +94,51 @@ void settingsMenu() {
     settings_menu.draw_title();
     settings_menu.draw();
     while (true) {
-        if (TCA8418_event) {
-            KeypadEvent event = HandleKeypadInput(keypad, TCA8418_event);
-            //Serial.printf("Key event: raw=%d, pressed=%d, row=%d, col=%d\n", event, pressed, row, col);
-            char key = CARDPUTER_KEYMAP[event.col][event.row].value_first;
-            if (event.pressed) {
-                if(key == '.') {
-                    if (settings_menu.m_selected < settings_vec.size()-1) {++settings_menu.m_selected;}
-                    else {settings_menu.m_selected = 0;}
-                    settings_menu.draw();
-                } else if (key == ';') {
-                    if (settings_menu.m_selected > 0) {--settings_menu.m_selected;}
-                    else {settings_menu.m_selected = settings_vec.size()-1;}
-                    settings_menu.draw();
-                
-                } else if (key == ',' || key == '/') {
-                    if (settings_menu.m_selected >= settings_arr.size()) continue;
+        keypad.updateKeyStatus();
+        if(keypad.keyPressed('.')) {
+            if (settings_menu.m_selected < settings_vec.size()-1) {++settings_menu.m_selected;}
+            else {settings_menu.m_selected = 0;}
+            settings_menu.draw();
+        } else if (keypad.keyPressed(';')) {
+            if (settings_menu.m_selected > 0) {--settings_menu.m_selected;}
+            else {settings_menu.m_selected = settings_vec.size()-1;}
+            settings_menu.draw();
+        
+        } else if (keypad.keyPressed(',') || keypad.keyPressed('/')) {
+            if (settings_menu.m_selected >= settings_arr.size()) continue;
 
-                    MenuOption selected_option = settings_arr.at(settings_menu.m_selected);
-                    
-                    int prev_val = prefs.getInt(selected_option.name, selected_option.default_value);
-                    int new_val;
-                    if (key == '/')
-                        new_val = { prev_val < selected_option.max_value ? prev_val + selected_option.step :  selected_option.min_value};
-                    else
-                        new_val = { prev_val > selected_option.min_value ? prev_val - selected_option.step  : selected_option.max_value};
+            MenuOption selected_option = settings_arr.at(settings_menu.m_selected);
+            
+            int prev_val = prefs.getInt(selected_option.name, selected_option.default_value);
+            int new_val;
+            if (keypad.getKey('/'))
+                new_val = { prev_val < selected_option.max_value ? prev_val + selected_option.step :  selected_option.min_value};
+            else
+                new_val = { prev_val > selected_option.min_value ? prev_val - selected_option.step  : selected_option.max_value};
 
-                    prefs.putInt(selected_option.name, new_val);
+            prefs.putInt(selected_option.name, new_val);
 
-                    settings_vec[settings_menu.m_selected] = joinOptionAndValue(selected_option, new_val);
+            settings_vec[settings_menu.m_selected] = joinOptionAndValue(selected_option, new_val);
 
-                    settings_menu.draw();
-                }
-                else if (key == '`' || key == 's') {
-                    break;
-                }
-            }
+            settings_menu.draw();
         }
+        else if (keypad.keyPressed('`') || keypad.keyPressed('s')) {
+            break;
+        }
+        
+        
     }
 
 }
 
 int gameSelectionMenu(int default_game = 0) {
-    TFTMenu tft_menu(tft, ROM_NAMES);
+    std::vector<std::string> menu_options;
+    menu_options.reserve(ROM_NAMES.size()+1);
+    if (sd_available) {
+        menu_options.push_back("Load from SD card...");
+    }
+    menu_options.insert(menu_options.end(), ROM_NAMES.begin(), ROM_NAMES.end());
+    TFTMenu tft_menu(tft, menu_options);
 
     tft_menu.m_selected = default_game;
     tft_menu.set_title("Select a game:");
@@ -155,39 +146,84 @@ int gameSelectionMenu(int default_game = 0) {
     tft_menu.draw();
     
     while (true) {
-        if (TCA8418_event) {
-            KeypadEvent event = HandleKeypadInput(keypad, TCA8418_event);
-            //Serial.printf("Key event: raw=%d, pressed=%d, row=%d, col=%d\n", event, pressed, row, col);
-            char key = CARDPUTER_KEYMAP[event.col][event.row].value_first;
-            if (event.pressed) {
-                if(key == '.') {
-                    if (tft_menu.m_selected < ROM_NAMES.size()-1) {++tft_menu.m_selected;}
-                    else {tft_menu.m_selected = 0;}
-                    tft_menu.draw();
-                } else if (key == ';') {
-                    if (tft_menu.m_selected > 0) {--tft_menu.m_selected;}
-                    else {tft_menu.m_selected = ROM_NAMES.size()-1;}
-                    tft_menu.draw();
-                
-                } else if (key == 's') {
-                    settingsMenu();
-                    tft_menu.draw_title();
-                    tft_menu.draw();
-                }
-                else if (key == KEY_ENTER) {
-                    break;
-                }
-            }
-        } 
-        keypad.writeRegister(TCA8418_REG_INT_STAT, 1);
+        keypad.updateKeyStatus();
+        if(keypad.keyPressed('.')) {
+            if (tft_menu.m_selected < menu_options.size()-1) {++tft_menu.m_selected;}
+            else {tft_menu.m_selected = 0;}
+            tft_menu.draw();
+        } else if (keypad.keyPressed(';')) {
+            if (tft_menu.m_selected > 0) {--tft_menu.m_selected;}
+            else {tft_menu.m_selected = menu_options.size()-1;}
+            tft_menu.draw();
+        
+        } else if (keypad.keyPressed('s') || keypad.keyPressed('`')) {
+            settingsMenu();
+            tft_menu.draw_title();
+            tft_menu.draw();
+        }
+        else if (keypad.keyPressed(KEY_ENTER)) {
+            break;
+        }
+    
+
         
     }
 
     return tft_menu.m_selected;
 }
 
+struct RomData {
+    uint8_t* data;
+    size_t size;
+};
 
-int startEmulator(const uint8_t* rom_data, const ulong rom_size)
+RomData getRomData(int selected_idx) {
+    auto lDrawLoadingMessageBox = [&] () {
+        messageBoxDraw(tft, -15, "Starting", "game...", TFT_WHITE,
+                           TFT_WHITE, 3, 3, 8);
+    };
+    if (sd_available && selected_idx == 0) {
+        char outPath[256] {};
+        size_t outLen = 0;
+        while (!outLen) {
+            filePicker(tft, outPath, 256);
+            tft.setTextSize(1);
+            if (!strcmp(outPath, "")) {
+                break;
+            }
+            File file = SD.open(outPath, FILE_READ);
+            if (!file) {
+                messageBoxDraw(tft, -15, "Could not open", outPath, TFT_WHITE,
+                            TFT_WHITE, 2, 2, 4);
+                delay(2500);
+                continue;
+            }
+
+            size_t fileSize = file.size();
+            if (fileSize > MAX_ROM_SIZE) {
+                String second_line = String(fileSize)+"B ("+String(MAX_ROM_SIZE)+"B max)";
+                messageBoxDraw(tft, -15, "Rom too large:", second_line.c_str(), TFT_WHITE,
+                            TFT_WHITE, 2, 2, 4);
+                file.close();
+                delay(2500);
+                continue;
+            }
+            outLen = file.read(sd_rom_buffer, fileSize);
+            file.close();
+        }
+        
+        
+        lDrawLoadingMessageBox();
+        return {sd_rom_buffer, outLen};
+    }
+    if (sd_available) {
+        --selected_idx;
+    }
+    lDrawLoadingMessageBox();
+    return {(uint8_t*) ROMS_DATA[selected_idx].data(), ROMS_DATA[selected_idx].size()};
+}
+
+int startEmulator(uint8_t* rom_data, const ulong rom_size)
 {
     Chip8 chip8;
     if (!chip8.load_rom(rom_data, rom_size)) 
@@ -233,42 +269,31 @@ int startEmulator(const uint8_t* rom_data, const ulong rom_size)
             Serial.print("Failed to execute last instruction. Exiting...\n");
             return 1;
         }
-        
-        if (TCA8418_event) {
-            KeypadEvent event = HandleKeypadInput(keypad, TCA8418_event);
-            //Serial.printf("Key event: raw=%d, pressed=%d, row=%d, col=%d\n", event, pressed, row, col);
-            char key = CARDPUTER_KEYMAP[event.col][event.row].value_first;
+        keypad.updateKeyStatus();
 
-            
-            if (event.pressed) {
-                
+             
 
-                if (key == 'p') {
-                    chip8.set_paused(!chip8.get_paused());
-                    if (chip8.get_paused()) {
-                        emulator_audio.stop();
-                        showPausedScreen(tft);
-                    } else {
-                        chip8.set_draw_flag(1);
-                    }
-                }
-
-                if (key == '`') {
-                    if (chip8.get_paused()) {
-                        goto quit_emulator;
-                    }
-                }
-                if(CHIP8_KEYMAP.find(key) != CHIP8_KEYMAP.end()) {
-                    chip8.set_keypad_value(CHIP8_KEYMAP.at(key), 1);
-                }
-                    
+        if (keypad.keyPressed('p')) {
+            chip8.set_paused(!chip8.get_paused());
+            if (chip8.get_paused()) {
+                emulator_audio.stop();
+                showPausedScreen(tft);
             } else {
-                if(CHIP8_KEYMAP.find(key) != CHIP8_KEYMAP.end()) {
-                    chip8.set_keypad_value(CHIP8_KEYMAP.at(key), 0);
-                }
+                chip8.set_draw_flag(1);
             }
+        }
+
+        else if (keypad.keyPressed('`')) {
+            emulator_audio.stop();
+            goto quit_emulator;
             
         }
+        for (auto& [keypad_key, chip8_key]: CHIP8_KEYMAP) {
+            chip8.set_keypad_value(chip8_key, keypad.getKey(keypad_key));
+        }
+                    
+        
+      
         
         if (chip8.get_draw_flag()||(debug_mode && iter_count%16==0))
         {
@@ -283,19 +308,12 @@ int startEmulator(const uint8_t* rom_data, const ulong rom_size)
 
             if (fullscreen) {
                 for (int dy = 0; dy < fb_h; ++dy) {
-                    #ifdef PRECOMPUTED_SCALE_MAP
-                    int sy = mapY[dy];
-                    #else
                     int sy = (dy * 32) / FULLSCREEN_H;
-                    #endif
                     const bool* srcRow = raw_pixels + sy * 64;
                     uint16_t* dstRow = framebuffer + dy * fb_w;
                     for (int dx = 0; dx < fb_w; ++dx) {
-                        #ifdef PRECOMPUTED_SCALE_MAP
-                        dstRow[dx] = srcRow[mapX[dx]] ? TFT_WHITE : TFT_BLACK;
-                        #else
                         dstRow[dx] = srcRow[(dx * 64) / FULLSCREEN_W] ? TFT_WHITE : TFT_BLACK;
-                        #endif
+        
                     }
                 }
                 
@@ -316,7 +334,7 @@ int startEmulator(const uint8_t* rom_data, const ulong rom_size)
                 }
 
             }
-
+            tft.waitDMA();
             tft.pushImageDMA(x_offset, y_offset, fb_w, fb_h, framebuffer);
         
         }
@@ -343,44 +361,39 @@ int startEmulator(const uint8_t* rom_data, const ulong rom_size)
     return 0;
 }
 
-#ifdef PRECOMPUTED_SCALE_MAP
-constexpr void initScaleMaps() {
-    for (int dx = 0; dx < FULLSCREEN_W; ++dx) mapX[dx] = (dx * 64) / FULLSCREEN_W;
-    for (int dy = 0; dy < FULLSCREEN_H; ++dy) mapY[dy] = (dy * 32) / FULLSCREEN_H;
-}
-#endif
 
 void setup() {
     Serial.begin(115200);
     prefs.begin("chip-8");
     Wire.begin(KEYPAD_SDA, KEYPAD_SCL, 400000);
     emulator_audio.begin(&Wire);
-    if (! keypad.begin(TCA8418_DEFAULT_ADDR, &Wire)) {
+    if (keypad.begin(Wire)) {
         Serial.println("Couldn't communicate with keypad.");
         while (1);
     }
     
-    keypad.matrix(7, 8);
-    keypad.flush();
-    
-    pinMode(KEYPAD_INT, INPUT_PULLUP);
-    attachInterrupt(digitalPinToInterrupt(KEYPAD_INT), KeypadIRQ, CHANGE);
-    keypad.enableInterrupts();
 
     tft.init();
     tft.initDMA();
     
     tft.setRotation(1); // Landscape orientation
     tft.fillScreen(TFT_BLACK);
-    #ifdef PRECOMPUTED_SCALE_MAP
-    initScaleMaps();
-    #endif
+    SPI.begin(SD_SPI_SCK_PIN, SD_SPI_MISO_PIN, SD_SPI_MOSI_PIN, SD_SPI_CS_PIN);
+
+    if (!SD.begin(SD_SPI_CS_PIN, SPI, 25000000)) {
+        Serial.println("Card failed, or not present");
+    } else {
+        Serial.printf("SD size: %llu MB\n", SD.cardSize() / (1024 * 1024));
+        sd_available = true;
+    }
 }
 
 void loop() {
+    int selected_game = gameSelectionMenu(selected_game);
     
-    selected_game = gameSelectionMenu(selected_game);
-    showStartingScreen(tft);
-    startEmulator(ROMS_DATA[selected_game].data(), ROMS_DATA[selected_game].size());
+    RomData rom_data = getRomData(selected_game);
+    if (rom_data.data != NULL && rom_data.size > 0) {
+        startEmulator(rom_data.data, rom_data.size);
+    } 
 }
 

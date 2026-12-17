@@ -10,7 +10,7 @@ private:
     const std::vector<std::string>& m_items;
     
     const char* m_title = "Menu";
-    const GFXfont* m_title_font = &FreeMonoBold9pt7b;
+    const GFXfont* m_title_font = &FreeMono9pt7b;
     uint8_t m_title_font_height = 12;
     const GFXfont* m_items_font = &FreeMono9pt7b;
     uint8_t m_items_font_height = 16;

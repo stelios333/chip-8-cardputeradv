@@ -20,13 +20,14 @@ A port of my chip-8 emulator for the M5Stack Cardputer-adv.
 
 **In-game**
  - `p` Pause
+ - `esc` Go back to rom menu
  - Chip-8 keypad:
 ![](https://raw.githubusercontent.com/Stelios333/chip-8-cardputeradv/master/pictures/keypad.jpg)
 
 # Note
-
-The audio part of the emulator is almost entirely written by an LLM. I feel ashamed for that as it was quite trivial to implement for other platforms and I was disappointed I couldn't figure it out for this one. Unfortunately I'm not familiar with the esp-idf i2s api nor how the i2c registers of the es8311 work. I think it is better though than no audio support at all.\
+AI Disclosure: Most of the project is human-written, however some AI assistance was used to get the audio codec (ES8311) working.
 
   
+# Contributing
+If you want to add new features or think that that something needs to be improved don't hesitate to make a pull request :)
 
-If you know better and think that the code needs to be improved don't hesitate to make a pull request :)

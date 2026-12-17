@@ -33,7 +33,7 @@ void Chip8::reset() {
     //resetting display and keypad
     memset(display, 0, sizeof(display));
     memset(keypad, 0, sizeof(keypad));
-    ulong last_timer_update = millis();
+    //ulong last_timer_update = millis();
 }
 
 DebugInfo& Chip8::get_debug_info() {
