@@ -34,12 +34,13 @@ static bool sd_available = false;
 static const int MAX_SCALE = 4;
 static uint16_t framebuffer[64*MAX_SCALE * 32*MAX_SCALE];
 #define MAX_ROM_SIZE 3584
-uint8_t sd_rom_buffer[MAX_ROM_SIZE];
+static uint8_t sd_rom_buffer[MAX_ROM_SIZE];
 static LGFX tft;
 
 static Preferences prefs;
 static ToneGenerator emulator_audio(BUZZER_FREQ, BUZZER_VOL);
 CardputerAdvKeypad keypad;
+
 
 std::string joinOptionAndValue(const MenuOption& option, int value, int new_str_len=MENU_OPTION_MAX_CHARACTERS) {
     std::string tmp(new_str_len, ' ');
@@ -133,6 +134,15 @@ void settingsMenu() {
 }
 
 int gameSelectionMenu(int default_game = 0) {
+    auto lDrawIcons = [&]() {
+        const int margin = 2;
+        const int w = 10;
+        drawBatteryIcon(tft, tft.width() - w*2 - margin, margin, w*2, 14, getBatteryPercentage(), TFT_DARKGREEN);
+        if (sd_available) {
+            // SD card icon at top left corner
+            drawSdCard(tft, tft.width() - w*3 - margin*3, margin, w, TFT_WHITE);
+        }
+    };
     std::vector<std::string> menu_options;
     menu_options.reserve(ROM_NAMES.size()+1);
     if (sd_available) {
@@ -144,15 +154,9 @@ int gameSelectionMenu(int default_game = 0) {
     tft_menu.m_selected = default_game;
     tft_menu.set_title("CHIP-8 EMULATOR");
     tft_menu.draw_title();
-    const int margin = 2;
-    const int w = 10;
-    drawBatteryIcon(tft, tft.width() - w*2 - margin, margin, w*2, 14, getBatteryPercentage(), TFT_DARKGREEN);
-    if (sd_available) {
-        // SD card icon at top left corner
-        drawSdCard(tft, tft.width() - w*3 - margin*3, margin, w, TFT_WHITE);
-    }
     tft_menu.draw();
-    
+    lDrawIcons();
+
     while (true) {
         keypad.updateKeyStatus();
         if(keypad.keyPressed('.')) {
@@ -168,6 +172,7 @@ int gameSelectionMenu(int default_game = 0) {
             settingsMenu();
             tft_menu.draw_title();
             tft_menu.draw();
+            lDrawIcons();
         }
         else if (keypad.keyPressed(KEY_ENTER)) {
             break;
@@ -209,7 +214,7 @@ RomData getRomData(int selected_idx) {
 
             size_t fileSize = file.size();
             if (fileSize > MAX_ROM_SIZE) {
-                String second_line = String(fileSize)+"B ("+String(MAX_ROM_SIZE)+"B max)";
+                std::string second_line = std::to_string(fileSize) + "B (" + std::to_string(MAX_ROM_SIZE) + "B max)";
                 messageBoxDraw(tft, -15, "Rom too large:", second_line.c_str(), TFT_WHITE,
                             TFT_WHITE, 2, 2, 4);
                 file.close();

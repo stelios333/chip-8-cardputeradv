@@ -28,10 +28,11 @@ void drawPicker(LGFX& tft, const String& dir, const std::vector<String>& names,
 
     tft.fillRect(0, 0, tft.width(), 10, TFT_DARKGREEN);
     tft.setTextSize(1);
+    const char* title_text = "  /\\ \\/ TO NAVIGATE | ENTER TO LOAD";
     tft.setTextColor(0x0000);
-    tft.drawString("  /\\ \\/ TO NAVIGATE | ENTER TO LOAD", 3, 0);
+    tft.drawString(title_text, 3, 0);
     tft.setTextColor(0xFFFF);
-    tft.drawString("  /\\ \\/ TO NAVIGATE | ENTER TO LOAD", 4, 1);
+    tft.drawString(title_text, 4, 1);
     tft.drawFastHLine(0, 11, tft.width(), 0xFFFF);
 
 
@@ -79,12 +80,12 @@ void drawPicker(LGFX& tft, const String& dir, const std::vector<String>& names,
     drawItem(selected, 0);
 }
 
-void filePicker(LGFX& tft, char* out, size_t outSize)
+void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
 {
+    static String currentDir = start_dir;
     tft.setFont(&fonts::Font0);
-    String currentDir = "/";
     int selected = 0;
-    bool show_all_files = false;
+    static bool show_all_files = false;
     keypad.resetKeyStateChangedAll();
     while (true) {
         std::vector<String> names;
