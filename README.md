@@ -25,7 +25,7 @@ A port of my chip-8 emulator for the M5Stack Cardputer-adv.
 ![](https://raw.githubusercontent.com/Stelios333/chip-8-cardputeradv/master/pictures/keypad.jpg)
 
 # Note
-AI Disclosure: Most of the project is human-written, however some AI assistance was used to get the audio codec (ES8311) working.
+AI Disclosure: Most of the project is human-written, however some AI assistance was used to get the audio codec (ES8311) working and for a few helper functions.
 
   
 # Contributing

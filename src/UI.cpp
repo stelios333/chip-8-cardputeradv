@@ -102,3 +102,58 @@ void showPausedScreen(LGFX& tft) {
     tft.drawString("Press esc to quit", box_x + 2, center_y + 20);
     tft.endWrite();
 }
+
+void drawSdCard(lgfx::LovyanGFX &gfx, int32_t x, int32_t y, int32_t w, uint16_t color)
+{
+  int32_t h = (w * 13) / 10;   // card is taller than wide
+  int32_t c = w / 4;           // size of the clipped corner
+
+  // Outline: top, clipped corner, right, bottom, left
+  gfx.drawLine(x,         y,     x + w - c, y,     color);
+  gfx.drawLine(x + w - c, y,     x + w,     y + c, color);
+  gfx.drawLine(x + w,     y + c, x + w,     y + h, color);
+  gfx.drawLine(x + w,     y + h, x,         y + h, color);
+  gfx.drawLine(x,         y + h, x,         y,     color);
+
+  // Three contact pins near the top
+  int32_t pinTop = y + 2;
+  int32_t pinBot = y + h / 3;
+  int32_t gap    = w / 5;
+  for (int i = 0; i < 3; i++) {
+    int32_t px = x + w / 4 + i * gap;
+    gfx.drawFastVLine(px, pinTop, pinBot - pinTop, color);
+  }
+}
+
+void drawBatteryIcon(lgfx::LovyanGFX &gfx, int x, int y, int w, int h,
+                            int percent, uint16_t bg_color)
+{
+  percent = constrain(percent, 0, 100);
+
+  const int nubW   = max(2, w / 10);          // terminal nub width
+  const int bodyW  = w - nubW;                // main body width
+  const int border = max(1, h / 12);          // outline thickness
+  const int pad    = border + 1;              // gap between outline and fill
+  const int radius = max(1, h / 6);
+
+  uint16_t fillColor;
+  if      (percent > 50) fillColor = TFT_GREEN;
+  else if (percent > 20) fillColor = TFT_YELLOW;
+  else                   fillColor = TFT_RED;
+  gfx.fillRect(x, y, w, h, bg_color);
+  gfx.fillRoundRect(x, y, bodyW, h, radius, TFT_WHITE);
+  gfx.fillRoundRect(x + border, y + border,
+                    bodyW - 2 * border, h - 2 * border,
+                    max(0, radius - border), TFT_BLACK);
+  const int nubH = h / 2;
+  gfx.fillRoundRect(x + bodyW, y + (h - nubH) / 2, nubW, nubH, 1, TFT_WHITE);
+  const int innerX = x + pad;
+  const int innerY = y + pad;
+  const int innerW = bodyW - 2 * pad;
+  const int innerH = h - 2 * pad;
+  const int fillW  = (innerW * percent) / 100;
+
+  if (fillW > 0) {
+    gfx.fillRect(innerX, innerY, fillW, innerH, fillColor);
+  }
+}

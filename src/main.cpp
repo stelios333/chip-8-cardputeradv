@@ -12,6 +12,7 @@
 #include "UI.h"
 #include <LovyanGFX.hpp>
 #include <SD.h>
+#include "bat_cardputer.h"
 //#include <Keypad.h>
 #include <Preferences.h>
 #include <string>
@@ -141,8 +142,15 @@ int gameSelectionMenu(int default_game = 0) {
     TFTMenu tft_menu(tft, menu_options);
 
     tft_menu.m_selected = default_game;
-    tft_menu.set_title("Select a game:");
+    tft_menu.set_title("CHIP-8 EMULATOR");
     tft_menu.draw_title();
+    const int margin = 2;
+    const int w = 10;
+    drawBatteryIcon(tft, tft.width() - w*2 - margin, margin, w*2, 14, getBatteryPercentage(), TFT_DARKGREEN);
+    if (sd_available) {
+        // SD card icon at top left corner
+        drawSdCard(tft, tft.width() - w*3 - margin*3, margin, w, TFT_WHITE);
+    }
     tft_menu.draw();
     
     while (true) {

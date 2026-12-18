@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include "lgfx_conf.h"
+#include "UI.h"
 #include <string>
 #include "fonts.h"
 class TFTMenu

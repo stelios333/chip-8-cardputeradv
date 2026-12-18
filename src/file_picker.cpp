@@ -56,7 +56,7 @@ void drawPicker(LGFX& tft, const String& dir, const std::vector<String>& names,
             // scroll in the idle loop (see marqueeStep).
             marqueeReset(tft, marquee, w);
             tft.fillRect(0, y - 2, tft.width(), h + 4,
-                       rgb888ToRgb565(0x00111111));
+                       0x1082);
         }
         uint32_t color;
         if (highlight) {

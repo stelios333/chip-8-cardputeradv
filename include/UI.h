@@ -18,3 +18,7 @@ void messageBoxDraw(LGFX& tft, int centerX, const char* line1, const char* line2
                     int line1Size, int line2Size, int padding);
 
 void showPausedScreen(LGFX& tft);
+
+void drawSdCard(lgfx::LovyanGFX &gfx, int32_t x, int32_t y, int32_t w, uint16_t color);
+
+void drawBatteryIcon(lgfx::LovyanGFX &gfx, int x, int y, int w, int h, int percent, uint16_t bg_color=TFT_BLACK);

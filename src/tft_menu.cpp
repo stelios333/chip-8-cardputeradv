@@ -56,11 +56,11 @@ void TFTMenu::draw()
             Serial.println(" char limit.");
         }
         if (item_index == m_selected) {
-            m_tft.fillRect(0,y_offset,m_tft.width(), m_items_font_height, TFT_WHITE);
-            m_tft.setTextColor(TFT_TRANSPARENT);
+            m_tft.fillRect(0,y_offset,m_tft.width(), m_items_font_height, 0x1082);
+            m_tft.setTextColor(TFT_WHITE);
             m_tft.drawString(m_items[item_index].c_str(), 1, y_offset);
         } else {
-            m_tft.setTextColor(TFT_WHITE);
+            m_tft.setTextColor(TFT_LIGHTGRAY);
             m_tft.drawString(m_items[item_index].c_str(), 1, y_offset);
         }
         y_offset += m_items_font_height;
