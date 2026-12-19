@@ -324,7 +324,7 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
     }
     chip8.seed_prng();
     
-    bool trace_mode = false, debug_mode = false, audio_on = false;
+    bool trace_mode = false, profiling_mode = false, audio_on = false;
     bool i_quirk = prefs.getInt("Memory quirk"), s_quirk = prefs.getInt("Shift quirk"), fast_forward = prefs.getInt("Turbo");
     int scale = prefs.getInt("Scale", 3), audio_vol = prefs.getInt("Volume", 0xAF), audio_wf = prefs.getInt("Audio waveform", 1);
 
@@ -351,15 +351,15 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
     }
     const int x_offset = {fullscreen? 0 : tft.width()/2-fb_w/2};
     const int y_offset = tft.height()/2-fb_h/2;
-    ulong start = micros();
 
     while (true)
     {
-
+        ulong cycle_start = micros();
         if(chip8.single_cycle(trace_mode, audio_on, emulator_audio, s_quirk, i_quirk)) {
             Serial.print("Failed to execute last instruction. Exiting...\n");
             return 1;
         }
+        ulong cpu_us = micros();
         keypad.updateKeyStatus();
 
              
@@ -414,10 +414,10 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
             chip8.set_keypad_value(chip8_key, keypad.getKey(keypad_key));
         }
                     
-        
+        ulong keypad_scan_us = micros();
       
-        
-        if (chip8.get_draw_flag()||(debug_mode && iter_count%16==0))
+        ulong push_us = 0, scale_us = 0;
+        if (chip8.get_draw_flag())
         {
             if (!screen_has_been_cleared) {
                 tft.fillScreen(TFT_BLACK);
@@ -456,25 +456,28 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
                 }
 
             }
+            scale_us = micros();
             tft.waitDMA();
             tft.pushImageDMA(x_offset, y_offset, fb_w, fb_h, framebuffer);
-        
+            push_us = micros();
         }
 
         ++iter_count;
-        ulong now = micros();
-        ulong elapsed = now - start;
+        ulong total_us = micros() - cycle_start;
         
         
-        if (!(iter_count%1024) && debug_mode /*&& chip8.get_draw_flag()*/) {
-            Serial.printf("us per cycle: %lu\n", elapsed);
+        if (!(iter_count%4) && profiling_mode && chip8.get_draw_flag()) {
+            Serial.printf("\nTotal us: %lu\n", total_us);
+            Serial.printf("CPU us: %lu\n", cpu_us - cycle_start);
+            Serial.printf("Keypad scan us: %lu\n", keypad_scan_us - cpu_us);
+            Serial.printf("Display scale us: %lu\n", scale_us-keypad_scan_us);
+            Serial.printf("Display SPI push us: %lu\n", push_us-scale_us);
         }
-        if (!fast_forward&&elapsed < 1500) {
+        if (!fast_forward&&total_us < 1500) {
             
-            delayMicroseconds(1500-(elapsed));
+            delayMicroseconds(1500-(total_us));
         } 
         if (chip8.get_draw_flag()) chip8.set_draw_flag(false);
-        start = micros();
 
 
     }

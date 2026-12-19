@@ -1,5 +1,8 @@
 #pragma once
 #include <LovyanGFX.hpp>
+#ifndef DISPLAY_SPI_CLOCK
+#define DISPLAY_SPI_CLOCK 40000000
+#endif
 class LGFX : public lgfx::LGFX_Device
 {
 private:
@@ -16,7 +19,7 @@ public:
 
       cfg.spi_host = SPI2_HOST;
       cfg.spi_mode = 0;
-      cfg.freq_write = 40000000;
+      cfg.freq_write = DISPLAY_SPI_CLOCK;
       cfg.freq_read  = 20000000;
       cfg.spi_3wire = true;
       cfg.use_lock = true;
