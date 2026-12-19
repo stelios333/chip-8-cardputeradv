@@ -6,7 +6,7 @@
 const int      kMarqueeStepPx   = 2;
 constexpr int  kTextLeft        = 9;
 constexpr int  kTextRight       = 4;
-const uint32_t kMarqueeEraseRgb = 0x00111111;
+const uint16_t kMarqueeEraseRgb = 0x1082;
 const uint32_t kMarqueeFrameUs  = 50000;
 
 typedef struct {
@@ -24,6 +24,6 @@ void marqueeReset(LGFX& tft, Marquee& marquee, int width);
 // Advances one frame: erase the previous frame, move two pixels, redraw in
 // `colorRgb888`, then wait 50 ms (the firmware's per-frame delay).  When the
 // string is short this only yields.
-void marqueeStep(LGFX& tft, Marquee& marquee, const char* text, uint32_t colorRgb888);
+void marqueeStep(LGFX& tft, Marquee& marquee, const char* text, uint16_t colorRgb888);
 
 

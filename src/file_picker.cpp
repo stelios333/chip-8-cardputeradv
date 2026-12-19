@@ -18,22 +18,23 @@ bool isCH8File(const String& name)
     return ext == "ch8";
 }
 
+// Based on Mr-Paul's Cardputer Gameboy emulator SD file picker (https://github.com/Mr-PauI/Gameboy-Enhanced-Firmware-m5stack-cardputer-)
 void drawPicker(LGFX& tft, const String& dir, const std::vector<String>& names,
                 const std::vector<bool>& isDir, int selected,
                 Marquee& marquee)
 {
     
 
-    tft.fillRect(0, 0, tft.width(), tft.height(), 0x0000);
+    tft.fillRect(0, 0, tft.width(), tft.height(), TFT_BLACK);
 
     tft.fillRect(0, 0, tft.width(), 10, TFT_DARKGREEN);
     tft.setTextSize(1);
     const char* title_text = "  /\\ \\/ TO NAVIGATE | ENTER TO LOAD";
-    tft.setTextColor(0x0000);
+    tft.setTextColor(TFT_BLACK);
     tft.drawString(title_text, 3, 0);
-    tft.setTextColor(0xFFFF);
+    tft.setTextColor(TFT_WHITE);
     tft.drawString(title_text, 4, 1);
-    tft.drawFastHLine(0, 11, tft.width(), 0xFFFF);
+    tft.drawFastHLine(0, 11, tft.width(), TFT_WHITE);
 
 
     const int height = tft.height();
@@ -59,13 +60,13 @@ void drawPicker(LGFX& tft, const String& dir, const std::vector<String>& names,
             tft.fillRect(0, y - 2, tft.width(), h + 4,
                        0x1082);
         }
-        uint32_t color;
+        uint16_t color;
         if (highlight) {
-            color = directory ? 0x00FFFF00 : 0x00FFFFFF;
+            color = directory ? TFT_YELLOW : TFT_WHITE;
         } else {
-            color = directory ? 0x00AAAA00 : 0x00AAAAAA;
+            color = directory ? 0xAD40 : 0xAD55;
         }
-        tft.setTextColor(rgb888ToRgb565(color));
+        tft.setTextColor(color);
         tft.drawString(names[index].c_str(),
                      kTextLeft + (highlight ? marquee.scroll : 0), y);
     };
@@ -93,8 +94,8 @@ void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
 
         File dir = SD.open(currentDir);
         if (!dir) {
-            messageBoxDraw(tft, -15, "SD Card has no", "Directory/Filename", 0xFFFF,
-                           0xFFFF, 2, 2, 4);
+            messageBoxDraw(tft, -15, "SD Card has no", "Directory/Filename", TFT_WHITE,
+                           TFT_WHITE, 2, 2, 4);
             delay(1000);
             strncpy(out, "/", outSize);
             return;
@@ -148,8 +149,8 @@ void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
         }
 
         if (names.empty()) {
-            messageBoxDraw(tft, -15, "SD Card has no", ".ch8 files", 0xFFFF,
-                           0xFFFF, 3, 3, 4);
+            messageBoxDraw(tft, -15, "SD Card has no", ".ch8 files", TFT_WHITE,
+                           TFT_WHITE, 3, 3, 4);
             delay(1000);
             strncpy(out, "/", outSize);
             return;
@@ -175,7 +176,7 @@ void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
             if (!keypad.anyKey()) {
                 // Animate a long selected name while the picker is idle.
                 marqueeStep(tft, pickerMarquee, names[selected].c_str(),
-                            isDir[selected] ? 0x00FFFF00 : 0x00FFFFFF);
+                            isDir[selected] ? TFT_YELLOW : TFT_WHITE);
                 continue;
             }
             else {
@@ -214,7 +215,7 @@ void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
                     } else {
                         strncpy(out, "", outSize);
                         return;
-                        
+
                     }
                 }
 

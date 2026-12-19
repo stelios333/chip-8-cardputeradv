@@ -20,6 +20,8 @@ A port of my chip-8 emulator for the M5Stack Cardputer-adv.
 
 **In-game**
  - `p` Pause
+ - `-` Load state from SD card
+ - `=` Save state to SD card
  - `esc` Go back to rom menu
  - Chip-8 keypad:
 ![](https://raw.githubusercontent.com/Stelios333/chip-8-cardputeradv/master/pictures/keypad.jpg)

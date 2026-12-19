@@ -17,7 +17,7 @@ void marqueeReset(LGFX& tft, Marquee& marquee, int width)
     marquee.dir    = 1; 
 }
 
-void marqueeStep(LGFX& tft, Marquee& marquee, const char* text, uint32_t colorRgb888)
+void marqueeStep(LGFX& tft, Marquee& marquee, const char* text, uint16_t colorRgb888)
 {
     if (!marquee.active()) {
         delay(10);
@@ -28,7 +28,7 @@ void marqueeStep(LGFX& tft, Marquee& marquee, const char* text, uint32_t colorRg
     const int y      = tft.height() / 2 - height / 2;
 
     // Erase the previous frame with the highlight colour.
-    tft.setTextColor(rgb888ToRgb565(kMarqueeEraseRgb));
+    tft.setTextColor(kMarqueeEraseRgb);
     tft.drawString(text, kTextLeft + marquee.scroll, y);
 
     if (marquee.dir) {
@@ -45,7 +45,7 @@ void marqueeStep(LGFX& tft, Marquee& marquee, const char* text, uint32_t colorRg
         }
     }
 
-    tft.setTextColor(rgb888ToRgb565(colorRgb888));
+    tft.setTextColor(colorRgb888);
     tft.drawString(text, kTextLeft + marquee.scroll, y);
 
 

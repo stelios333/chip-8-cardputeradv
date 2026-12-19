@@ -21,14 +21,14 @@
 #define SD_SPI_MISO_PIN 39
 #define SD_SPI_MOSI_PIN 14
 #define SD_SPI_CS_PIN   12
-
+#define SHORT_VERSION "0.9"
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
 const int BUZZER_FREQ = 440;
 const int FULLSCREEN_W = 240;
 const int FULLSCREEN_H = 120;
 const int MENU_OPTION_MAX_CHARACTERS = 21;
-const char VERSION_STRING[] = "Version       0.9-adv";
+const char VERSION_STRING[] = "Version       " SHORT_VERSION "-adv";
 static bool sd_available = false;
 static const int MAX_SCALE = 4;
 static uint16_t framebuffer[64*MAX_SCALE * 32*MAX_SCALE];
@@ -149,7 +149,7 @@ void settingsMenu() {
         else if (keypad.keyPressed('`') || keypad.keyPressed('s')) {
             break;
         }
-        
+        vTaskDelay(5);
         
     }
 
@@ -244,7 +244,7 @@ int gameSelectionMenu(int default_game = 0) {
             if (tft_menu.m_selected > 0) {--tft_menu.m_selected;}
             else {tft_menu.m_selected = menu_options.size()-1;}
             tft_menu.draw();
-        
+            
         } else if (keypad.keyPressed('s') || keypad.keyPressed('`')) {
             settingsMenu();
             tft_menu.draw_title();
@@ -254,7 +254,8 @@ int gameSelectionMenu(int default_game = 0) {
         else if (keypad.keyPressed(KEY_ENTER)) {
             break;
         }
-    
+        vTaskDelay(5);
+        
 
         
     }
@@ -500,7 +501,10 @@ void setup() {
     tft.setRotation(1); // Landscape orientation
     tft.fillScreen(TFT_BLACK);
     SPI.begin(SD_SPI_SCK_PIN, SD_SPI_MISO_PIN, SD_SPI_MOSI_PIN, SD_SPI_CS_PIN);
-
+    tft.setCursor(4, tft.height()-tft.fontHeight()-4);
+    tft.print("chip-8-cardputeradv " SHORT_VERSION);
+    messageBoxDraw(tft, -15, "Initializing", "SD card...", TFT_WHITE,
+            TFT_WHITE, 2, 2, 4);
     if (!SD.begin(SD_SPI_CS_PIN, SPI, 25000000)) {
         Serial.println("Card failed, or not present");
     } else {

@@ -46,8 +46,9 @@ BoxGeometry computeBox(LGFX& tft, const char* line1, const char* line2,
     g.line2Height = h2;
     return g;
 }
-
 }  // namespace
+
+
 
 void messageBoxDraw(LGFX& tft, int centerY, const char* line1, const char* line2,
                     uint16_t line1Color, uint16_t line2Color,
