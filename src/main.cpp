@@ -24,23 +24,32 @@
 
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
-const uint8_t BUZZER_VOL = 0x9F;
 const int BUZZER_FREQ = 440;
 const int FULLSCREEN_W = 240;
 const int FULLSCREEN_H = 120;
 const int MENU_OPTION_MAX_CHARACTERS = 21;
-const char VERSION_STRING[] = "Version       0.8-adv";
+const char VERSION_STRING[] = "Version       0.9-adv";
 static bool sd_available = false;
 static const int MAX_SCALE = 4;
 static uint16_t framebuffer[64*MAX_SCALE * 32*MAX_SCALE];
 #define MAX_ROM_SIZE 3584
 static uint8_t sd_rom_buffer[MAX_ROM_SIZE];
+static uint32_t rom_crc32 = 0; 
+const char* saves_path = "/ch8_saves/";
 static LGFX tft;
-
 static Preferences prefs;
-static ToneGenerator emulator_audio(BUZZER_FREQ, BUZZER_VOL);
+static ToneGenerator emulator_audio(BUZZER_FREQ);
 CardputerAdvKeypad keypad;
 
+uint32_t crc32_bitwise(const uint8_t* data, size_t len) {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (int k = 0; k < 8; ++k)
+            crc = (crc & 1) ? (crc >> 1) ^ 0xEDB88320u : (crc >> 1);
+    }
+    return ~crc;
+}
 
 std::string joinOptionAndValue(const MenuOption& option, int value, int new_str_len=MENU_OPTION_MAX_CHARACTERS) {
     std::string tmp(new_str_len, ' ');
@@ -70,7 +79,19 @@ void settingsMenu() {
     for (int i = 0; i<settings_arr.size(); ++i) {
         
         int value = prefs.getInt(settings_arr.at(i).name, settings_arr.at(i).default_value);
-        if (value > settings_arr.at(i).max_value || value < settings_arr.at(i).min_value)
+        if (settings_arr.at(i).value_map != nullptr) {
+            if (settings_arr.at(i).value_map->find(value) == settings_arr.at(i).value_map->end()) {
+                Serial.print("WARN: The value of preference \"");
+                Serial.print(settings_arr.at(i).name);
+                Serial.println("\" is invalid and will be reset.");
+                value = settings_arr.at(i).value_map->count(settings_arr.at(i).default_value)
+                ? settings_arr.at(i).default_value
+                : settings_arr.at(i).value_map->begin()->first;
+                prefs.putInt(settings_arr.at(i).name, value);
+
+            }
+        }
+        else if (value > settings_arr.at(i).max_value || value < settings_arr.at(i).min_value || value % settings_arr.at(i).step)
         {
             Serial.print("WARN: The value of preference \"");
             Serial.print(settings_arr.at(i).name);
@@ -78,15 +99,7 @@ void settingsMenu() {
             value = settings_arr.at(i).default_value;
             prefs.putInt(settings_arr.at(i).name, value);
         }
-        if (settings_arr.at(i).value_map != nullptr) {
-            if (settings_arr.at(i).value_map->find(value) == settings_arr.at(i).value_map->end()) {
-                Serial.print("WARN: The value of preference \"");
-                Serial.print(settings_arr.at(i).name);
-                Serial.println("\" is invalid and will be reset.");
-                value = settings_arr.at(i).default_value;
-                prefs.putInt(settings_arr.at(i).name, value);
-            }
-        }
+
         settings_vec.push_back(joinOptionAndValue(settings_arr.at(i), value));
             
     }
@@ -113,11 +126,20 @@ void settingsMenu() {
             
             int prev_val = prefs.getInt(selected_option.name, selected_option.default_value);
             int new_val;
-            if (keypad.getKey('/'))
-                new_val = { prev_val < selected_option.max_value ? prev_val + selected_option.step :  selected_option.min_value};
-            else
-                new_val = { prev_val > selected_option.min_value ? prev_val - selected_option.step  : selected_option.max_value};
-
+            
+            if (selected_option.value_map == nullptr) {
+                if (keypad.getKey('/'))
+                    new_val = { prev_val < selected_option.max_value ? prev_val + selected_option.step :  selected_option.min_value};
+                else
+                    new_val = { prev_val > selected_option.min_value ? prev_val - selected_option.step  : selected_option.max_value};
+            } else {
+                auto it = selected_option.value_map->find(prev_val);
+                if (keypad.getKey('/')) {
+                    new_val = option_next_wrap(selected_option.value_map, it)->first;
+                }
+                else
+                    new_val = option_prev_wrap(selected_option.value_map, it)->first;
+            }
             prefs.putInt(selected_option.name, new_val);
 
             settings_vec[settings_menu.m_selected] = joinOptionAndValue(selected_option, new_val);
@@ -133,6 +155,60 @@ void settingsMenu() {
 
 }
 
+uint8_t writeSaveState(Chip8 &chip8) {
+    Serial.println("called");
+    char save_path[128];
+    std::snprintf(save_path, sizeof(save_path), "%s%08" PRIx32, saves_path, rom_crc32);
+    SD.remove(save_path);
+
+    File file = SD.open(save_path, FILE_WRITE);
+    if (!file) {
+        Serial.println("Failed to open file");
+        return 1;
+    }
+    static Chip8State state;
+    chip8.write_save_state(state);
+    size_t written = file.write(reinterpret_cast<uint8_t *>(&state), sizeof(Chip8State));
+    file.close();
+    return 0;
+};
+
+uint8_t loadSaveState(Chip8 &chip8) {
+    char save_path[128];
+    std::snprintf(save_path, sizeof(save_path), "%s%08" PRIx32, saves_path, rom_crc32);
+    size_t expected_size = sizeof(Chip8State);
+    if (SD.exists(save_path)) {
+        
+        File f = SD.open(save_path, FILE_READ);
+        if (!f) {
+            Serial.println(F("Failed to open file"));
+            return 1;
+        }
+
+        if (f.size() != expected_size) {
+            Serial.print(F("Size mismatch. File: "));
+            Serial.print(f.size());
+            Serial.print(F(" Buffer: "));
+            Serial.println(expected_size);
+            f.close();
+            return 1;
+        }
+        Chip8State state;
+        size_t bytesRead = f.read(reinterpret_cast<uint8_t *>(&state), expected_size);   // returns number of bytes actually read
+        f.close();
+
+        if (bytesRead != expected_size) {
+            Serial.println(F("Short read"));
+            return 1;
+        }
+
+        chip8.read_save_state(state);
+        return 0;
+    } else {
+        return 2;
+    }
+};
+
 int gameSelectionMenu(int default_game = 0) {
     auto lDrawIcons = [&]() {
         const int margin = 2;
@@ -143,6 +219,7 @@ int gameSelectionMenu(int default_game = 0) {
             drawSdCard(tft, tft.width() - w*3 - margin*3, margin, w, TFT_WHITE);
         }
     };
+
     std::vector<std::string> menu_options;
     menu_options.reserve(ROM_NAMES.size()+1);
     if (sd_available) {
@@ -250,7 +327,7 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
     bool i_quirk = prefs.getInt("Memory quirk"), s_quirk = prefs.getInt("Shift quirk"), fast_forward = prefs.getInt("Turbo");
     int scale = prefs.getInt("Scale", 3), audio_vol = prefs.getInt("Volume", 0xAF), audio_wf = prefs.getInt("Audio waveform", 1);
 
-    if (audio_vol > 0x7F)
+    if (audio_vol > 0x00)
     {
         audio_on = true;
         emulator_audio.setMute(false);
@@ -300,6 +377,37 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
             emulator_audio.stop();
             goto quit_emulator;
             
+        }
+        else if (keypad.keyPressed('=') && sd_available) {
+            chip8.set_draw_flag(1);
+            emulator_audio.stop();
+            if (writeSaveState(chip8)) {
+                messageBoxDraw(tft, -15, "Could not write", "save state.", TFT_WHITE,
+            TFT_WHITE, 2, 2, 4);
+                delay(2000);
+            } else {
+                messageBoxDraw(tft, -15, "Save state", "written.", TFT_WHITE,
+            TFT_WHITE, 2, 2, 4);
+                delay(1000);
+            }
+        }
+        else if (keypad.keyPressed('-') && sd_available) {
+            chip8.set_draw_flag(1);
+            emulator_audio.stop();
+            uint8_t result = loadSaveState(chip8);
+            if (result == 1) {
+                messageBoxDraw(tft, -15, "Failed to read", "save state.", TFT_WHITE,
+            TFT_WHITE, 2, 2, 4);
+                delay(2000);
+            } else if (result == 0) {
+                messageBoxDraw(tft, -15, "Save state", "loaded.", TFT_WHITE,
+            TFT_WHITE, 2, 2, 4);
+                delay(1000);
+            } else if (result == 2) {
+                messageBoxDraw(tft, -15, "No save state", "to load.", TFT_WHITE,
+            TFT_WHITE, 2, 2, 4);
+                delay(1000);
+            }
         }
         for (auto& [keypad_key, chip8_key]: CHIP8_KEYMAP) {
             chip8.set_keypad_value(chip8_key, keypad.getKey(keypad_key));
@@ -399,13 +507,21 @@ void setup() {
         Serial.printf("SD size: %llu MB\n", SD.cardSize() / (1024 * 1024));
         sd_available = true;
     }
+    if (!SD.exists(saves_path)) {
+        if (!SD.mkdir(saves_path)) {
+            Serial.println("Failed to create folder.");
+            sd_available = false;
+        }
+    }
 }
 
 void loop() {
-    int selected_game = gameSelectionMenu(selected_game);
+    static int selected_game = 0;
+    selected_game = gameSelectionMenu(selected_game);
     
     RomData rom_data = getRomData(selected_game);
     if (rom_data.data != NULL && rom_data.size > 0) {
+        rom_crc32 = crc32_bitwise(rom_data.data, rom_data.size);
         startEmulator(rom_data.data, rom_data.size);
     } 
 }

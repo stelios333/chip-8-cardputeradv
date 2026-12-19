@@ -201,6 +201,7 @@ void ToneGenerator::audioTaskLoop() {
     while (true) {
         bool playing = _playing.load();
         int freq = _freq.load();
+        
         Waveform cur_waveform = _waveform.load();
 
         if (playing && freq > 0) {

@@ -164,7 +164,12 @@ void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
         };
         lDrawPicker();
         bool done = false;
-    
+        
+        auto lParentDirectory = [&]() {
+            const int slash = currentDir.lastIndexOf('/');
+            currentDir = (slash <= 0) ? "/" : currentDir.substring(0, slash);
+        };
+
         while (!done) {
             keypad.updateKeyStatus();
             if (!keypad.anyKey()) {
@@ -177,8 +182,7 @@ void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
                 if (keypad.keyPressed(KEY_ENTER)) {
                     if (isDir[selected]) {
                         if (names[selected] == "..") {
-                            const int slash = currentDir.lastIndexOf('/');
-                            currentDir = (slash <= 0) ? "/" : currentDir.substring(0, slash);
+                            lParentDirectory();
                         } else {
                             if (!currentDir.endsWith("/")) currentDir += "/";
                             currentDir += names[selected];
@@ -202,9 +206,16 @@ void filePicker(LGFX& tft, char* out, size_t outSize, const char* start_dir)
                     continue;
                 }
                 if (keypad.keyPressed('`')) {
-                    // Leave the picker and let the caller re-enter it.
-                    strncpy(out, "", outSize);
-                    return;
+                    if (currentDir != "/") {
+                        lParentDirectory();
+                        done = true;
+                        continue;
+
+                    } else {
+                        strncpy(out, "", outSize);
+                        return;
+                        
+                    }
                 }
 
                 if (keypad.keyPressed(';')) {

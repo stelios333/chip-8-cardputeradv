@@ -32,13 +32,11 @@ void Chip8::reset() {
 
     //resetting display and keypad
     memset(display, 0, sizeof(display));
-    memset(keypad, 0, sizeof(keypad));
+    keypad = 0x0000;
     //ulong last_timer_update = millis();
 }
 
-DebugInfo& Chip8::get_debug_info() {
-    return debug_info;
-}
+
 
 uint8_t* Chip8::get_memory() {
     return memory;
@@ -80,7 +78,8 @@ bool* Chip8::get_display_buffer()
 
 void Chip8::set_keypad_value(int index, bool val)
 {
-    keypad[index] = val;
+    if (val ) keypad |= (1u << index);
+    else keypad &= ~(1u << index);
 }
 
 uint8_t Chip8::get_sound_timer()
@@ -113,6 +112,35 @@ bool Chip8::get_paused() {
 
 void Chip8::seed_prng() {
     srand(time(NULL));
+}
+
+void Chip8::write_save_state(Chip8State& buffer)
+{
+    memcpy(buffer.ram, memory, 4096);
+    memcpy(buffer.V, V, 16);
+    buffer.I = I;
+    buffer.PC = pc;
+    buffer.SP = sp;
+    memcpy(buffer.stack, stack, stack_size*2);
+    buffer.delay_timer = delay_timer;
+    buffer.sound_timer = sound_timer;
+    memcpy(buffer.display, display, 64 * 32);
+    buffer.keypad = keypad;
+}
+
+void Chip8::read_save_state(Chip8State &buffer)
+{
+    memcpy(memory, buffer.ram, 4096);
+    memcpy(V, buffer.V, 16);
+    I = buffer.I;
+    pc = buffer.PC;
+    sp = buffer.SP;
+    memcpy(stack, buffer.stack, stack_size * 2);
+    delay_timer = buffer.delay_timer;
+    sound_timer = buffer.sound_timer;
+    memcpy(display, buffer.display, 64 * 32);
+    keypad = buffer.keypad;
+    draw_flag = 1;
 }
 
 int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bool shift_quirk, bool memory_quirk)
@@ -390,7 +418,7 @@ int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bo
                 case 0x9E:
                     // EX9E: Skip the next instruction if the key stored in VX is pressed.
                     pc += 2;
-                    if (keypad[V[x_reg]] != 0)
+                    if (keypad & (1u << V[x_reg]))
                     {
                         pc += 2;
                     }
@@ -399,7 +427,7 @@ int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bo
                 case 0xA1:
                     // EXA1: Skip the next instruction if the key stored in VX isn't pressed.
                     pc += 2;
-                    if (keypad[V[x_reg]] == 0)
+                    if (!(keypad & (1u << V[x_reg])))
                     {
                         pc += 2;
                     }
@@ -428,7 +456,7 @@ int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bo
                     bool key_pressed = false;
                     for (int i = 0; i < 16; ++i)
                     {
-                        if (keypad[i] != 0)
+                        if (keypad & (1u << i))
                         {
                             key_pressed = true;
                             V[x_reg] = (uint8_t) i;

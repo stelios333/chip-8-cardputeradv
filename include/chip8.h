@@ -1,14 +1,24 @@
 #pragma once
 #include "audio.h"
 
-struct DebugInfo
-{
-    uint16_t *stack; // 16 16bit values can be stored in stack
-    uint16_t *I;
-    uint16_t *pc;
-    uint8_t *V;
-    bool *keypad;
-};
+typedef struct {
+    uint8_t ram[4096];
+
+    uint8_t V[16];
+
+    uint16_t I;
+    uint16_t PC;
+
+    uint16_t stack[16];
+    uint8_t SP;
+
+    uint8_t delay_timer;
+    uint8_t sound_timer;
+
+    bool display[64 * 32];
+
+    uint16_t keypad;
+} Chip8State;
 
 class Chip8
 {
@@ -49,7 +59,7 @@ private:
             0xF0, 0x80, 0xF0, 0x80, 0x80  // F
     };
     // KEYPAD
-    bool keypad[16]; // hexadecimal keypad
+    uint16_t keypad; // hexadecimal keypad
 
     // flags
     bool draw_flag; // if true, need to draw
@@ -61,7 +71,6 @@ private:
 
     ulong last_timer_update;
 
-    DebugInfo debug_info{stack, &I, &pc, V, keypad};
 
 public:
     Chip8();                                            // constructor
@@ -82,8 +91,8 @@ public:
     void decrease_sound_timer();
     void reset();
     void seed_prng();
-    DebugInfo &get_debug_info();
-
+    void write_save_state(Chip8State &buffer);
+    void read_save_state(Chip8State &buffer);
     uint8_t *get_memory();
     uint8_t get_delay_timer();
     uint8_t get_sound_timer();
