@@ -51,6 +51,11 @@ uint32_t crc32_bitwise(const uint8_t* data, size_t len) {
     return ~crc;
 }
 
+void applyBrightness() {
+    int brightness_value = prefs.getInt("Brightness", DISPLAY_DEFAULT_BRIGHTNESS);
+    ledcWrite(BL_PIN, (uint8_t) brightness_value);
+}
+
 std::string joinOptionAndValue(const MenuOption& option, int value, int new_str_len=MENU_OPTION_MAX_CHARACTERS) {
     std::string tmp(new_str_len, ' ');
     tmp.replace(0, option.name_len, option.name);
@@ -105,6 +110,7 @@ void settingsMenu() {
     }
     settings_vec.push_back(VERSION_STRING);
     TFTMenu settings_menu(tft, settings_vec);
+    settings_menu.draw_arrows = false;
     settings_menu.set_title("Settings");
     settings_menu.draw_title();
     settings_menu.draw();
@@ -145,6 +151,10 @@ void settingsMenu() {
             settings_vec[settings_menu.m_selected] = joinOptionAndValue(selected_option, new_val);
 
             settings_menu.draw();
+            if (!strcmp(selected_option.name, "Brightness")) {
+                Serial.println(new_val);
+                applyBrightness();
+            }
         }
         else if (keypad.keyPressed('`') || keypad.keyPressed('s')) {
             break;
@@ -520,6 +530,7 @@ void setup() {
             sd_available = false;
         }
     }
+    applyBrightness();
 }
 
 void loop() {

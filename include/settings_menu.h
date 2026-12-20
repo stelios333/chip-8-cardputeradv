@@ -39,6 +39,13 @@ const OptionMap scale_map = {
     {4, "fullscreen"}
 };
 
+const OptionMap brightness_map = {
+    {0x3f, "25%"},
+    {0x7F, "50%"},
+    {0xBF, "75%"},
+    {0xFF, "100%"},
+};
+
 const OptionMap audio_vol_map = {
     {0x00, "mute"},
     {0x25, "15%"},
@@ -56,4 +63,6 @@ const OptionMap audio_wf_map = {
 const std::array settings_arr = {MenuOption("Shift quirk"), MenuOption("Memory quirk"), MenuOption("Turbo"), 
                                 MenuOption("Volume", 0x80, 0xCF, 0x7F, 16, &audio_vol_map),
                                 MenuOption("Audio waveform", 1, 2, 1, 1, &audio_wf_map),
-                                MenuOption("Scale", 3, 4, 1, 1, &scale_map)};
+                                MenuOption("Scale", 3, 4, 1, 1, &scale_map),
+                                MenuOption("Brightness", 0xFF, 0, 0, 0, &brightness_map)
+                            };

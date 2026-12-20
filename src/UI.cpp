@@ -158,3 +158,17 @@ void drawBatteryIcon(lgfx::LovyanGFX &gfx, int x, int y, int w, int h,
     gfx.fillRect(innerX, innerY, fillW, innerH, fillColor);
   }
 }
+
+#define ARROW_GEOM  int h = size / 2; int t = max(1, size / 3); int off = (size - t) / 2;\
+
+void drawArrowUp(lgfx::LGFXBase& g, int x, int y, int size, uint16_t color) {
+  ARROW_GEOM
+  g.fillTriangle(x + size / 2, y, x, y + h, x + size, y + h, color);
+  g.fillRect(x + off, y + h, t, size - h, color);
+}
+
+void drawArrowDown(lgfx::LGFXBase& g, int x, int y, int size, uint16_t color) {
+  ARROW_GEOM
+  g.fillTriangle(x + size / 2, y + size, x, y + size - h, x + size, y + size - h, color);
+  g.fillRect(x + off, y, t, size - h, color);
+}

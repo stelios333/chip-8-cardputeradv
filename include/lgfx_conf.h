@@ -3,6 +3,9 @@
 #ifndef DISPLAY_SPI_CLOCK
 #define DISPLAY_SPI_CLOCK 40000000
 #endif
+
+#define DISPLAY_DEFAULT_BRIGHTNESS 255
+#define BL_PIN 38
 class LGFX : public lgfx::LGFX_Device
 {
 private:
@@ -12,8 +15,8 @@ public:
   LGFX(void)
   {
     // Turn on backlight
-    lgfx::gpio_hi(GPIO_NUM_38);
-    lgfx::pinMode(GPIO_NUM_38, lgfx::v1::pin_mode_t::output);
+    ledcAttach(BL_PIN, 256, 8);
+    ledcWrite(BL_PIN, DISPLAY_DEFAULT_BRIGHTNESS);
     {
       auto cfg = _bus_instance.config();
 

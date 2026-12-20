@@ -25,4 +25,5 @@ public:
     void set_title(const char* new_title);
     ~TFTMenu() = default;
     int m_selected = 0;
+    bool draw_arrows = true;
 };

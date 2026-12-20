@@ -66,6 +66,18 @@ void TFTMenu::draw()
         y_offset += m_items_font_height;
         
     } 
+    if (draw_arrows) {
+        int arrow_size = 9;
+        int arrow_margin = 4;
+        if (m_scroll_offset != 0) {
+            drawArrowUp(m_tft, m_tft.width() - arrow_size - arrow_margin - 1, m_title_height + arrow_margin - 1, arrow_size, 0x2104);
+            drawArrowUp(m_tft, m_tft.width() - arrow_size - arrow_margin, m_title_height + arrow_margin, arrow_size, TFT_LIGHTGRAY);
+        }
+        if (m_scroll_offset < m_items.size() - max_lines) {
+            drawArrowDown(m_tft, m_tft.width() - arrow_size - arrow_margin - 1, m_tft.height() - arrow_size - arrow_margin - 1, arrow_size, 0x2104);
+            drawArrowDown(m_tft, m_tft.width() - arrow_size - arrow_margin, m_tft.height() - arrow_size - arrow_margin, arrow_size , TFT_LIGHTGRAY);
+        }
+    }
     m_tft.endWrite();
 
 }
