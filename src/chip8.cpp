@@ -143,7 +143,7 @@ void Chip8::read_save_state(Chip8State &buffer)
     draw_flag = 1;
 }
 
-int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bool shift_quirk, bool memory_quirk)
+int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bool shift_quirk, bool memory_quirk, bool wrap_sprites)
 {
     if (paused) return 0;
 
@@ -378,30 +378,43 @@ int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bo
 
             // My implementation was buggy so I got claude to write it. Sorry :/
 
-            uint8_t x = V[x_reg] % 64;   // wrap starting position onto the screen
+            uint8_t x = V[x_reg] % 64;
             uint8_t y = V[y_reg] % 32;
-            const uint8_t ht = opcode & 0x000F; //N
+
+            const uint8_t ht = opcode & 0x000F;
             const uint8_t wt = 8;
+
             V[0x0F] = 0;
 
             for (int i = 0; i < ht; ++i)
             {
-                int pixel = memory[I + i];
+                uint8_t pixel = memory[I + i];
+
                 int py = y + i;
-                if (py >= 32) break;          // clip: stop drawing rows off the bottom
+
+                // Handle vertical boundary
+                if (wrap_sprites)
+                    py %= 32;
+                else if (py >= 32)
+                    break;
 
                 for (uint8_t j = 0; j < wt; ++j)
                 {
                     int px = x + j;
-                    if (px >= 64) continue;   // clip: skip pixels off the right edge
+
+                    // Handle horizontal boundary
+                    if (wrap_sprites)
+                        px %= 64;
+                    else if (px >= 64)
+                        continue;
 
                     if ((pixel & (0x80 >> j)) != 0)
                     {
                         int index = px + (py * 64);
+
                         if (display[index])
-                        {
                             V[0x0F] = 1;
-                        }
+
                         display[index] ^= 1;
                     }
                 }
@@ -580,8 +593,7 @@ int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bo
 Chip8::~Chip8()
 {}
 
-//helper functions
-uint8_t Chip8::get_nibble(int val, int bits, int val_to_binary_and = 0xFFFF) //extracts 4 bits from val
+inline __attribute__((always_inline)) uint8_t Chip8::get_nibble(int val, int bits, int val_to_binary_and = 0xFFFF) //extracts 4 bits from val
 {
     return ((val & val_to_binary_and) >> bits);
 }

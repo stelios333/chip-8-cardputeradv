@@ -79,7 +79,7 @@ public:
 
     void set_draw_flag(bool);
 
-    int single_cycle(bool trace_mode, bool sound_on, ToneGenerator &audio, bool shift_quirk = false, bool I_quirk = false);
+    int single_cycle(bool trace_mode, bool sound_on, ToneGenerator &audio, bool shift_quirk = false, bool I_quirk = false, bool wrap_sprites=false);
 
     bool get_display_value(int);
     bool *get_display_buffer();

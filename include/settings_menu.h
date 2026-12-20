@@ -60,7 +60,7 @@ const OptionMap audio_wf_map = {
     {2, "sqr"},
 };
 
-const std::array settings_arr = {MenuOption("Shift quirk"), MenuOption("Memory quirk"), MenuOption("Turbo"), 
+const std::array settings_arr = {MenuOption("Shift quirk"), MenuOption("Memory quirk"), MenuOption("Wrap sprites", 0), MenuOption("Turbo"), 
                                 MenuOption("Volume", 0x80, 0xCF, 0x7F, 16, &audio_vol_map),
                                 MenuOption("Audio waveform", 1, 2, 1, 1, &audio_wf_map),
                                 MenuOption("Scale", 3, 4, 1, 1, &scale_map),

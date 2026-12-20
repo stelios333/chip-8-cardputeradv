@@ -335,7 +335,7 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
     chip8.seed_prng();
     
     bool trace_mode = false, profiling_mode = false, audio_on = false;
-    bool i_quirk = prefs.getInt("Memory quirk"), s_quirk = prefs.getInt("Shift quirk"), fast_forward = prefs.getInt("Turbo");
+    bool i_quirk = prefs.getInt("Memory quirk"), s_quirk = prefs.getInt("Shift quirk"), wrap_sprites = prefs.getInt("Wrap sprites"), fast_forward = prefs.getInt("Turbo");
     int scale = prefs.getInt("Scale", 3), audio_vol = prefs.getInt("Volume", 0xAF), audio_wf = prefs.getInt("Audio waveform", 1);
 
     if (audio_vol > 0x00)
@@ -365,7 +365,7 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
     while (true)
     {
         ulong cycle_start = micros();
-        if(chip8.single_cycle(trace_mode, audio_on, emulator_audio, s_quirk, i_quirk)) {
+        if(chip8.single_cycle(trace_mode, audio_on, emulator_audio, s_quirk, i_quirk, wrap_sprites)) {
             Serial.print("Failed to execute last instruction. Exiting...\n");
             return 1;
         }
