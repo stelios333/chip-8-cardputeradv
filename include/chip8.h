@@ -1,7 +1,10 @@
 #pragma once
 #include "audio.h"
 
+constexpr uint8_t CHIP8STATE_MAGIC = 0xc7;
+
 typedef struct {
+    uint8_t magic = CHIP8STATE_MAGIC;
     uint8_t ram[4096];
 
     uint8_t V[16];
@@ -15,7 +18,7 @@ typedef struct {
     uint8_t delay_timer;
     uint8_t sound_timer;
 
-    bool display[64 * 32];
+    uint64_t display[32];
 
     uint16_t keypad;
 } Chip8State;
@@ -37,7 +40,7 @@ private:
     uint8_t memory[4096]; // 4k RAM
 
     // DISPLAY
-    bool display[64 * 32]; // 64*382 display
+    uint64_t display[32]; // 64*32 display
 
     const unsigned char chip8_fontset[80] =
         {
@@ -82,7 +85,7 @@ public:
     int single_cycle(bool trace_mode, bool sound_on, ToneGenerator &audio, bool shift_quirk = false, bool I_quirk = false, bool wrap_sprites=false);
 
     bool get_display_value(int);
-    bool *get_display_buffer();
+    uint64_t *get_display_buffer();
 
     void set_keypad_value(int, bool);
     void set_paused(bool);

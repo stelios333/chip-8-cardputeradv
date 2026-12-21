@@ -68,10 +68,13 @@ void Chip8::set_draw_flag(bool flag)
 
 bool Chip8::get_display_value(int i)
 {
-    return display[i];
+    const int x = i % 64;
+    const int y = i / 64;
+
+    return (display[y] >> (63 - x)) & 1;
 }
 
-bool* Chip8::get_display_buffer() 
+uint64_t* Chip8::get_display_buffer() 
 {
     return display;
 }
@@ -116,29 +119,29 @@ void Chip8::seed_prng() {
 
 void Chip8::write_save_state(Chip8State& buffer)
 {
-    memcpy(buffer.ram, memory, 4096);
-    memcpy(buffer.V, V, 16);
+    memcpy(buffer.ram, memory, sizeof(memory));
+    memcpy(buffer.V, V, sizeof(V));
     buffer.I = I;
     buffer.PC = pc;
     buffer.SP = sp;
     memcpy(buffer.stack, stack, stack_size*2);
     buffer.delay_timer = delay_timer;
     buffer.sound_timer = sound_timer;
-    memcpy(buffer.display, display, 64 * 32);
+    memcpy(buffer.display, display, sizeof(display));
     buffer.keypad = keypad;
 }
 
 void Chip8::read_save_state(Chip8State &buffer)
 {
-    memcpy(memory, buffer.ram, 4096);
-    memcpy(V, buffer.V, 16);
+    memcpy(memory, buffer.ram, sizeof(memory));
+    memcpy(V, buffer.V, sizeof(V));
     I = buffer.I;
     pc = buffer.PC;
     sp = buffer.SP;
-    memcpy(stack, buffer.stack, stack_size * 2);
+    memcpy(stack, buffer.stack, stack_size*2);
     delay_timer = buffer.delay_timer;
     sound_timer = buffer.sound_timer;
-    memcpy(display, buffer.display, 64 * 32);
+    memcpy(display, buffer.display, sizeof(display));
     keypad = buffer.keypad;
     draw_flag = 1;
 }
@@ -378,18 +381,14 @@ int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bo
 
             // My implementation was buggy so I got claude to write it. Sorry :/
 
-            uint8_t x = V[x_reg] % 64;
-            uint8_t y = V[y_reg] % 32;
-
+            const uint8_t x = V[x_reg] % 64;
+            const uint8_t y = V[y_reg] % 32;
             const uint8_t ht = opcode & 0x000F;
-            const uint8_t wt = 8;
 
             V[0x0F] = 0;
 
             for (int i = 0; i < ht; ++i)
             {
-                uint8_t pixel = memory[I + i];
-
                 int py = y + i;
 
                 // Handle vertical boundary
@@ -398,26 +397,21 @@ int Chip8::single_cycle(bool trace_mode, bool sound_on, ToneGenerator& audio, bo
                 else if (py >= 32)
                     break;
 
-                for (uint8_t j = 0; j < wt; ++j)
-                {
-                    int px = x + j;
+                // Put the sprite byte at the far left of a 64-bit row
+                const uint64_t sprite = static_cast<uint64_t>(memory[I + i]) << 56;
 
-                    // Handle horizontal boundary
-                    if (wrap_sprites)
-                        px %= 64;
-                    else if (px >= 64)
-                        continue;
+                // Move it right to column x. Bits pushed off the edge are clipped
+                uint64_t row = sprite >> x;
 
-                    if ((pixel & (0x80 >> j)) != 0)
-                    {
-                        int index = px + (py * 64);
+                // If wrapping, bring those bits back in on the left
+                if (wrap_sprites && x > 56)
+                    row |= sprite << (64 - x);
 
-                        if (display[index])
-                            V[0x0F] = 1;
+                // Collision: any pixel set in both
+                if (display[py] & row)
+                    V[0x0F] = 1;
 
-                        display[index] ^= 1;
-                    }
-                }
+                display[py] ^= row;
             }
 
             draw_flag = true;

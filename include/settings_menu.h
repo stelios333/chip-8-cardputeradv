@@ -55,6 +55,13 @@ const OptionMap audio_vol_map = {
     {0xFF, "100%"}
 };
 
+const OptionMap spi_clock_map = {
+    {40000000, "40mhz"},
+    {60000000, "60mhz"},
+    {80000000, "80mhz"},
+};
+
+
 const OptionMap audio_wf_map = {
     {1, "sin"},
     {2, "sqr"},
@@ -64,5 +71,6 @@ const std::array settings_arr = {MenuOption("Shift quirk"), MenuOption("Memory q
                                 MenuOption("Volume", 0x80, 0xCF, 0x7F, 16, &audio_vol_map),
                                 MenuOption("Audio waveform", 1, 2, 1, 1, &audio_wf_map),
                                 MenuOption("Scale", 3, 4, 1, 1, &scale_map),
-                                MenuOption("Brightness", 0xFF, 0, 0, 0, &brightness_map)
+                                MenuOption("Brightness", 0xFF, 0, 0, 0, &brightness_map),
+                                MenuOption("LCD SPI clock", 40000000, 0, 0, 0, &spi_clock_map)
                             };

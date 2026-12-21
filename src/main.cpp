@@ -21,16 +21,16 @@
 #define SD_SPI_MISO_PIN 39
 #define SD_SPI_MOSI_PIN 14
 #define SD_SPI_CS_PIN   12
-#define SHORT_VERSION "0.9"
+#define SHORT_VERSION "1.0"
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
-const int BUZZER_FREQ = 440;
-const int FULLSCREEN_W = 240;
-const int FULLSCREEN_H = 120;
-const int MENU_OPTION_MAX_CHARACTERS = 21;
+constexpr int BUZZER_FREQ = 440;
+constexpr int FULLSCREEN_W = 240;
+constexpr int FULLSCREEN_H = 120;
+constexpr int MENU_OPTION_MAX_CHARACTERS = 21;
 const char VERSION_STRING[] = "Version       " SHORT_VERSION "-adv";
 static bool sd_available = false;
-static const int MAX_SCALE = 4;
+constexpr int MAX_SCALE = 4;
 static uint16_t framebuffer[64*MAX_SCALE * 32*MAX_SCALE];
 #define MAX_ROM_SIZE 3584
 static uint8_t sd_rom_buffer[MAX_ROM_SIZE];
@@ -51,9 +51,18 @@ uint32_t crc32_bitwise(const uint8_t* data, size_t len) {
     return ~crc;
 }
 
-void applyBrightness() {
-    int brightness_value = prefs.getInt("Brightness", DISPLAY_DEFAULT_BRIGHTNESS);
+void applyBrightness(uint8_t new_brightness = 0) {
+    int brightness_value = new_brightness ? new_brightness : prefs.getInt("Brightness", DISPLAY_DEFAULT_BRIGHTNESS);
     ledcWrite(BL_PIN, (uint8_t) brightness_value);
+}
+
+void applyDisplayClock(uint32_t new_hz = 0)
+{
+    uint32_t hz = new_hz ? new_hz : prefs.getInt("LCD SPI clock", DISPLAY_SPI_CLOCK);
+
+    tft.waitDMA();
+    auto* bus = static_cast<lgfx::Bus_SPI*>(tft.getPanel()->getBus());
+    bus->setClock(hz);
 }
 
 std::string joinOptionAndValue(const MenuOption& option, int value, int new_str_len=MENU_OPTION_MAX_CHARACTERS) {
@@ -76,6 +85,7 @@ std::string joinOptionAndValue(const MenuOption& option, int value, int new_str_
     }
     return tmp;
 }
+
 
 void settingsMenu() {
     std::vector<std::string> settings_vec; 
@@ -114,6 +124,8 @@ void settingsMenu() {
     settings_menu.set_title("Settings");
     settings_menu.draw_title();
     settings_menu.draw();
+    std::unordered_map<std::string_view, int> changed_settings;
+    changed_settings.reserve(settings_arr.size());
     while (true) {
         keypad.updateKeyStatus();
         if(keypad.keyPressed('.')) {
@@ -129,38 +141,48 @@ void settingsMenu() {
             if (settings_menu.m_selected >= settings_arr.size()) continue;
 
             MenuOption selected_option = settings_arr.at(settings_menu.m_selected);
-            
-            int prev_val = prefs.getInt(selected_option.name, selected_option.default_value);
+            const char* pref_name = selected_option.name;
+            auto it = changed_settings.find(pref_name);
+
+            int old_val = it != changed_settings.end() ? it->second : prefs.getInt(pref_name, selected_option.default_value);
+            Serial.println(old_val);
             int new_val;
             
             if (selected_option.value_map == nullptr) {
                 if (keypad.getKey('/'))
-                    new_val = { prev_val < selected_option.max_value ? prev_val + selected_option.step :  selected_option.min_value};
+                    new_val = { old_val < selected_option.max_value ? old_val + selected_option.step : selected_option.min_value};
                 else
-                    new_val = { prev_val > selected_option.min_value ? prev_val - selected_option.step  : selected_option.max_value};
+                    new_val = { old_val > selected_option.min_value ? old_val - selected_option.step : selected_option.max_value};
             } else {
-                auto it = selected_option.value_map->find(prev_val);
+                auto it = selected_option.value_map->find(old_val);
                 if (keypad.getKey('/')) {
                     new_val = option_next_wrap(selected_option.value_map, it)->first;
                 }
                 else
                     new_val = option_prev_wrap(selected_option.value_map, it)->first;
             }
-            prefs.putInt(selected_option.name, new_val);
+            changed_settings[pref_name] = new_val;
 
             settings_vec[settings_menu.m_selected] = joinOptionAndValue(selected_option, new_val);
 
-            settings_menu.draw();
-            if (!strcmp(selected_option.name, "Brightness")) {
-                Serial.println(new_val);
-                applyBrightness();
+            if (!strcmp(pref_name, "Brightness")) {
+                applyBrightness(new_val);
             }
+            else if (!strcmp(pref_name, "LCD SPI clock")) {
+                applyDisplayClock(new_val);
+            }
+
+            settings_menu.draw();
         }
         else if (keypad.keyPressed('`') || keypad.keyPressed('s')) {
             break;
         }
         vTaskDelay(5);
         
+    }
+    // Save changed preferences to NVS
+    for (const auto [name, new_value]: changed_settings) {
+        prefs.putInt(name.data(), new_value);
     }
 
 }
@@ -176,10 +198,11 @@ uint8_t writeSaveState(Chip8 &chip8) {
         Serial.println("Failed to open file");
         return 1;
     }
-    static Chip8State state;
-    chip8.write_save_state(state);
+    Chip8State *state = new Chip8State;
+    chip8.write_save_state(*state);
     size_t written = file.write(reinterpret_cast<uint8_t *>(&state), sizeof(Chip8State));
     file.close();
+    delete state;
     return 0;
 };
 
@@ -203,16 +226,22 @@ uint8_t loadSaveState(Chip8 &chip8) {
             f.close();
             return 1;
         }
-        Chip8State state;
-        size_t bytesRead = f.read(reinterpret_cast<uint8_t *>(&state), expected_size);   // returns number of bytes actually read
+        Chip8State *state = new Chip8State;
+        size_t bytesRead = f.read(reinterpret_cast<uint8_t *>(state), expected_size);   // returns number of bytes actually read
         f.close();
-
+    
         if (bytesRead != expected_size) {
-            Serial.println(F("Short read"));
+            Serial.println(F("Short read."));
+            delete state;
             return 1;
         }
-
-        chip8.read_save_state(state);
+        if (state->magic != CHIP8STATE_MAGIC) {
+            Serial.println(F("Invalid magic number."));
+            delete state;
+            return 1;
+        }
+        chip8.read_save_state(*state);
+        delete state;
         return 0;
     } else {
         return 2;
@@ -411,7 +440,7 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
             TFT_WHITE, 2, 2, 4);
                 delay(2000);
             } else if (result == 0) {
-                messageBoxDraw(tft, -15, "Save state", "loaded.", TFT_WHITE,
+                messageBoxDraw(tft, -15, "Save state", "restored.", TFT_WHITE,
             TFT_WHITE, 2, 2, 4);
                 delay(1000);
             } else if (result == 2) {
@@ -435,25 +464,26 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
             }
             
             
-            bool* raw_pixels = chip8.get_display_buffer();
-            
+            uint64_t* raw_pixels = chip8.get_display_buffer();
 
+            // Slower, human slop version
+            /*
             if (fullscreen) {
-                for (int dy = 0; dy < fb_h; ++dy) {
+                for (int dy = 0; dy < FULLSCREEN_H; ++dy) {
                     int sy = (dy * 32) / FULLSCREEN_H;
-                    const bool* srcRow = raw_pixels + sy * 64;
-                    uint16_t* dstRow = framebuffer + dy * fb_w;
-                    for (int dx = 0; dx < fb_w; ++dx) {
-                        dstRow[dx] = srcRow[(dx * 64) / FULLSCREEN_W] ? TFT_WHITE : TFT_BLACK;
+                    const uint64_t srcRow = raw_pixels[sy];
+                    uint16_t* dstRow = framebuffer + dy * FULLSCREEN_W;
+                    for (int dx = 0; dx < FULLSCREEN_W; ++dx) {
+                        int sx = (dx * 64) / FULLSCREEN_W;
+                        dstRow[dx] = (srcRow >> (63 - sx)) & 1 ? TFT_WHITE : TFT_BLACK;
         
                     }
                 }
-                
-            }
             else {
                 for (int y = 0; y < 32; ++y) {
+                    const uint64_t srcRow = rows[y];
                     for (int x = 0; x < 64; ++x) {
-                        uint16_t color = raw_pixels[x + y*64] ? TFT_WHITE : TFT_BLACK;
+                        uint16_t color = (srcRow >> (63-x))& 1 ? TFT_WHITE : TFT_BLACK;
                         // fill the scale x scale block for this chip8 pixel
                         for (int sy = 0; sy < scale; ++sy) {
                             int row = (y*scale + sy) * fb_w + x*scale;
@@ -464,7 +494,47 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
                     
                     }
                 }
+            }
+            */
 
+            // faster AI-written version
+            if (fullscreen) {
+                int prevSy = -1;
+
+                for (int dy = 0; dy < FULLSCREEN_H; ++dy) {
+                    const int sy = (dy * 32) / FULLSCREEN_H;
+                    uint16_t* dstRow = framebuffer + dy * FULLSCREEN_W;
+
+                    if (sy == prevSy) {
+                        memcpy(dstRow, dstRow - FULLSCREEN_W, FULLSCREEN_W * sizeof(uint16_t));
+                        continue;
+                    }
+                    prevSy = sy;
+
+                    uint64_t bits = raw_pixels[sy];
+                    int dx = 0;
+                    for (int sx = 0; sx < 64; ++sx, bits <<= 1) {
+                        const uint16_t color = (bits & (1ULL << 63)) ? TFT_WHITE : TFT_BLACK;
+                        const int end = ((sx + 1) * FULLSCREEN_W + 63) / 64;
+                        while (dx < end) dstRow[dx++] = color;
+                    }
+                }
+            }
+            else {
+                for (int y = 0; y < 32; ++y) {
+                    uint16_t* firstRow = framebuffer + y * scale * fb_w;
+                    uint16_t* out = firstRow;
+
+                    uint64_t bits = raw_pixels[y];
+                    for (int x = 0; x < 64; ++x, bits <<= 1) {
+                        const uint16_t color = (bits & (1ULL << 63)) ? TFT_WHITE : TFT_BLACK;
+                        for (int s = 0; s < scale; ++s)
+                            *out++ = color;
+                    }
+
+                    for (int sy = 1; sy < scale; ++sy)
+                        memcpy(firstRow + sy * fb_w, firstRow, fb_w * sizeof(uint16_t));
+                }
             }
             scale_us = micros();
             tft.waitDMA();
@@ -477,11 +547,11 @@ int startEmulator(uint8_t* rom_data, const ulong rom_size)
         
         
         if (!(iter_count%4) && profiling_mode && chip8.get_draw_flag()) {
-            Serial.printf("\nTotal us: %lu\n", total_us);
-            Serial.printf("CPU us: %lu\n", cpu_us - cycle_start);
-            Serial.printf("Keypad scan us: %lu\n", keypad_scan_us - cpu_us);
-            Serial.printf("Display scale us: %lu\n", scale_us-keypad_scan_us);
-            Serial.printf("Display SPI push us: %lu\n", push_us-scale_us);
+            Serial.printf("\nTotal: %luus\n", total_us);
+            Serial.printf("CPU: %luus\n", cpu_us - cycle_start);
+            Serial.printf("Keypad scan: %luus\n", keypad_scan_us - cpu_us);
+            Serial.printf("Display scale: %luus\n", scale_us-keypad_scan_us);
+            Serial.printf("Display SPI push: %luus\n", push_us-scale_us);
         }
         if (!fast_forward&&total_us < 1500) {
             
@@ -531,6 +601,7 @@ void setup() {
         }
     }
     applyBrightness();
+    applyDisplayClock();
 }
 
 void loop() {
