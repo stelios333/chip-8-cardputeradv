@@ -188,7 +188,6 @@ void settingsMenu() {
 }
 
 uint8_t writeSaveState(Chip8 &chip8) {
-    Serial.println("called");
     char save_path[128];
     std::snprintf(save_path, sizeof(save_path), "%s%08" PRIx32, saves_path, rom_crc32);
     SD.remove(save_path);
@@ -200,7 +199,7 @@ uint8_t writeSaveState(Chip8 &chip8) {
     }
     Chip8State *state = new Chip8State;
     chip8.write_save_state(*state);
-    size_t written = file.write(reinterpret_cast<uint8_t *>(&state), sizeof(Chip8State));
+    size_t written = file.write(reinterpret_cast<uint8_t *>(state), sizeof(Chip8State));
     file.close();
     delete state;
     return 0;
@@ -236,7 +235,7 @@ uint8_t loadSaveState(Chip8 &chip8) {
             return 1;
         }
         if (state->magic != CHIP8STATE_MAGIC) {
-            Serial.println(F("Invalid magic number."));
+            Serial.printf("Invalid magic number: expected %#02x but got %#02x instead.", state->magic, CHIP8STATE_MAGIC);
             delete state;
             return 1;
         }
